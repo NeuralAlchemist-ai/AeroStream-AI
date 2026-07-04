@@ -51,9 +51,20 @@ if __name__ == "__main__":
         mlflow.log_metric('Test_RMSE', test_rmse)
         
         mlflow.sklearn.log_model(
-            sk_model=final_pipeline.pipeline, 
-            artifact_path="model", 
-            registered_model_name=f"RUL_Pipeline_{DATASET_NAME}"
+            sk_model=final_pipeline.pipeline,
+            name="model",
+            registered_model_name=f"RUL_Pipeline_{DATASET_NAME}",
+            skops_trusted_types=[
+                'config.PipelineConfig',
+                'data.feature_engineering.DynamicSensorSelector',
+                'data.feature_engineering.FeatureSelector',
+                'data.feature_engineering.RegimeBasedScaler',
+                'data.feature_engineering.TimeSeriesFeatureGenerator',
+                'sklearn.cluster._kmeans.KMeans',
+                'sklearn.preprocessing._data.StandardScaler',
+                'xgboost.core.Booster',
+                'xgboost.sklearn.XGBRegressor',
+            ],
         )
 
 
