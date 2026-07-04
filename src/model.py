@@ -2,7 +2,7 @@ from sklearn.model_selection import GroupKFold, cross_val_score
 from sklearn.pipeline import Pipeline
 from sklearn.metrics import root_mean_squared_error
 from xgboost import XGBRegressor
-from data.feature_engineering import RegimeBasedScaler, TimeSeriesFeatureGenerator, FeatureSelector
+from data.feature_engineering import DynamicSensorSelector, RegimeBasedScaler, TimeSeriesFeatureGenerator, FeatureSelector
 
 import numpy as np
 
@@ -24,15 +24,16 @@ class PredictiveModel:
         self.model = XGBRegressor(**default_params)
 
         self.pipeline = Pipeline([
-            ('timeseries', TimeSeriesFeatureGenerator(config, window=20)),
-            ('scaler', RegimeBasedScaler(config)),
-            ('selector', FeatureSelector()),
-            ('model', self.model),
+            ('selector_dynamic', DynamicSensorSelector(config, threshold=1e-4)),
+            ('feature_gen', TimeSeriesFeatureGenerator(window=20)),
+            ('regime_scaler', RegimeBasedScaler(config)),
+            ('final_drop', FeatureSelector()),
+            ('model', self.model)
         ])
 
     def train_cv(self, X_train, y_train, window=20, n_splits=5):
        
-        self.pipeline.set_params(timeseries__window=window)
+        self.pipeline.set_params(feature_gen__window=window)
 
         groups = X_train['unit_number']
         gkf = GroupKFold(n_splits=n_splits)
@@ -50,7 +51,7 @@ class PredictiveModel:
 
     def train_and_evaluate(self, X_train, y_train, X_test, y_test, window=20):
         
-        self.pipeline.set_params(timeseries__window=window)
+        self.pipeline.set_params(feature_gen__window=window)
         self.pipeline.fit(X_train, y_train)
 
         last_cycle_mask = X_test.groupby('unit_number').cumcount(ascending=False) == 0
