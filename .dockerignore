@@ -1,0 +1,22 @@
+# Git
+.git
+.gitignore
+
+# Virtual Environments (Docker will use its own)
+.venv
+
+# Heavy Data & Notebooks
+datasets/
+notebooks/
+
+
+# Python Cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.python-version
+.tmp
+
+#Docs
+README.md
