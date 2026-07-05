@@ -7,10 +7,10 @@ from typing import Type, List
 @dataclass
 class PipelineConfig:
     data_path: str = "./datasets"
-    dataset_name: str = "FD002"
+    dataset_name: str = "FD003"
     random_state: int = 42
     num_clusters: int = 6
-    url: str = 'http://localhost:8080'
+    url: str = 'http://172.17.0.1:8080'
 
     cluster_model_class: Type = KMeans
     scaler_class: Type = StandardScaler
@@ -24,4 +24,4 @@ class PipelineConfig:
         model_version = os.getenv("MLFLOW_MODEL_VERSION")
         if model_version:
             return f"models:/{model_name}/{model_version}"
-        return f"models:/{model_name}/latest"
+        return f"models:/{model_name}/1"
