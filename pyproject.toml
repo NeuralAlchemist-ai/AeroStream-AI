@@ -1,16 +1,17 @@
 [project]
 name = "predictive-maintenance"
 version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
-requires-python = ">=3.11"
 dependencies = [
-    "matplotlib>=3.11.0",
+    "fastapi[standard]>=0.112.0",
     "mlflow[extras]>=3.0.0",
     "numpy>=2.4.6",
-    "optuna>=4.9.0",
     "pandas>=2.2.0,<3.0.0",
-    "scikit-learn>=1.9.0",
-    "xgboost>=3.2.0",
-    "fastapi[standard]>=0.112.0"
+    "scikit-learn>=1.9.0", 
+    "xgboost>=3.2.0"
+]
+
+[tool.uv]
+dev-dependencies = [
+    "optuna>=4.9.0",
+    "matplotlib>=3.11.0"
 ]
