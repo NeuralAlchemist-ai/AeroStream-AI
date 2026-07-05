@@ -1,17 +1,12 @@
 import pandas as pd
 from fastapi import FastAPI, HTTPException
+from contextlib import asynccontextmanager
 import mlflow
+import asyncio
 from app.schemas import PredictionRequest
 from config import PipelineConfig
 
 config = PipelineConfig()
-model_uri = config.model_uri
-mlflow.set_tracking_uri(config.url)
-try:
-    model = mlflow.pyfunc.load_model(model_uri)
-except Exception:
-    model = None
-app = FastAPI(title="Predictive Maintenance API", version="1.0")
 REQUIRED_COLUMNS = [
     "unit_number",
     "cycle",
@@ -20,6 +15,30 @@ REQUIRED_COLUMNS = [
     "setting3",
 ] + config.sensor_cols
 
+model = None
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global model
+    try:
+        mlflow.set_tracking_uri(config.url)
+        
+        loop = asyncio.get_event_loop()
+        model = await asyncio.wait_for(
+            loop.run_in_executor(None, lambda: mlflow.pyfunc.load_model(config.model_uri)),
+            timeout=15
+        )
+    except asyncio.TimeoutError:
+        model = None
+    except Exception as e:
+        model = None
+    yield
+
+app = FastAPI(
+    title="Predictive Maintenance API", 
+    version="1.0",
+    lifespan=lifespan
+)
 
 @app.get("/")
 async def root():
@@ -32,7 +51,13 @@ async def health():
     return {"status": "healthy", "message": "Model is loaded and ready."}
 
 @app.post("/predict")
-async def predict(request: PredictionRequest):
+def predict(request: PredictionRequest):
+    if model is None:
+        raise HTTPException(
+            status_code=503, 
+            detail="Model is currently unavailable. Check system health."
+        )
+
     if not request.data:
         raise HTTPException(status_code=400, detail="No input data provided.")
 
@@ -42,22 +67,30 @@ async def predict(request: PredictionRequest):
     if missing:
         raise HTTPException(
             status_code=400,
-            detail=f"Missing required columns: {missing}. Expect columns: {REQUIRED_COLUMNS}",
+            detail=f"Missing required columns: {missing}. Expected: {REQUIRED_COLUMNS}",
         )
 
-    input_df[REQUIRED_COLUMNS] = input_df[REQUIRED_COLUMNS].apply(pd.to_numeric, errors="coerce")
-    if input_df[REQUIRED_COLUMNS].isnull().any().any():
-        raise HTTPException(status_code=400, detail="Some required fields could not be converted to numeric.")
+    try:
+        numeric_part = input_df[REQUIRED_COLUMNS].apply(pd.to_numeric, errors="coerce")
+        if numeric_part.isnull().any().any():
+            raise HTTPException(
+                status_code=400, 
+                detail="Some required fields contain non-numeric data."
+            )
+        input_df[REQUIRED_COLUMNS] = numeric_part
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Data type conversion failed: {str(e)}")
 
     input_df = input_df.sort_values(["unit_number", "cycle"])
-    global model
-    if model is None:
-        try:
-            mlflow.set_tracking_uri(config.url)
-            model = mlflow.pyfunc.load_model(model_uri)
-        except Exception:
-            raise HTTPException(status_code=503, detail="Model is not available. Try again later.")
 
-    predictions = model.predict(input_df)
+    try:
+        predictions = model.predict(input_df)
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Model inference failed: {str(e)}"
+        )
 
-    return {"prediction": predictions.tolist() if hasattr(predictions, "tolist") else predictions}
+    return {
+        "prediction": predictions.tolist() if hasattr(predictions, "tolist") else list(predictions)
+    }
