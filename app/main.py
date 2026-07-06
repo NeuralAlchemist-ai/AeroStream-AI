@@ -1,9 +1,10 @@
-import pandas as pd
-from fastapi import FastAPI, HTTPException
+import asyncio
 from contextlib import asynccontextmanager
 import mlflow
-import asyncio
-from app.schemas import PredictionRequest
+import numpy as np
+import pandas as pd
+from fastapi import FastAPI, HTTPException
+from app.schemas import SensorPayload
 from config import PipelineConfig
 
 config = PipelineConfig()
@@ -16,21 +17,23 @@ REQUIRED_COLUMNS = [
 ] + config.sensor_cols
 
 model = None
+WINDOW = config.window_size
+
+# Идеально в будущем заменить этот словарь на Redis (LPUSH + LTRIM) 
+# для отказоустойчивости и поддержки распределенных воркеров.
+STATE_STORE: dict[int, list[dict]] = {}
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global model
     try:
         mlflow.set_tracking_uri(config.url)
-        
         loop = asyncio.get_event_loop()
         model = await asyncio.wait_for(
             loop.run_in_executor(None, lambda: mlflow.pyfunc.load_model(config.model_uri)),
             timeout=15
         )
-    except asyncio.TimeoutError:
-        model = None
-    except Exception as e:
+    except (asyncio.TimeoutError, Exception):
         model = None
     yield
 
@@ -50,41 +53,58 @@ async def health():
         return {"status": "unhealthy", "message": "Model not loaded."}
     return {"status": "healthy", "message": "Model is loaded and ready."}
 
-@app.post("/predict")
-def predict(request: PredictionRequest):
+@app.post("/stream_predict")
+def stream_predict(payload: SensorPayload):
     if model is None:
         raise HTTPException(
             status_code=503, 
             detail="Model is currently unavailable. Check system health."
         )
 
-    if not request.data:
-        raise HTTPException(status_code=400, detail="No input data provided.")
+    unit_num = payload.unit_number
+    
+    flat_data = {
+        "unit_number": unit_num,
+        "cycle": payload.cycle,
+        "setting1": payload.setting1,
+        "setting2": payload.setting2,
+        "setting3": payload.setting3,
+        **payload.sensors
+    }
 
-    input_df = pd.DataFrame(request.data)
+    if unit_num not in STATE_STORE:
+        STATE_STORE[unit_num] = []
 
-    missing = [c for c in REQUIRED_COLUMNS if c not in input_df.columns]
+    STATE_STORE[unit_num].append(flat_data)
+    
+    STATE_STORE[unit_num].sort(key=lambda x: x["cycle"])
+
+    if len(STATE_STORE[unit_num]) > WINDOW:
+        STATE_STORE[unit_num].pop(0)
+
+    if len(STATE_STORE[unit_num]) < WINDOW:
+        return {
+            "unit_number": unit_num,
+            "cycle": payload.cycle,
+            "prediction": None,
+            "status": f"Buffering history. Progress: {len(STATE_STORE[unit_num])}/{WINDOW}"
+        }
+
+    input_df = pd.DataFrame(STATE_STORE[unit_num])
+    
+    missing = list(set(REQUIRED_COLUMNS) - set(input_df.columns))
     if missing:
         raise HTTPException(
             status_code=400,
-            detail=f"Missing required columns: {missing}. Expected: {REQUIRED_COLUMNS}",
+            detail=f"Missing required columns in stream data: {missing}.",
         )
-
-    try:
-        numeric_part = input_df[REQUIRED_COLUMNS].apply(pd.to_numeric, errors="coerce")
-        if numeric_part.isnull().any().any():
-            raise HTTPException(
-                status_code=400, 
-                detail="Some required fields contain non-numeric data."
-            )
-        input_df[REQUIRED_COLUMNS] = numeric_part
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Data type conversion failed: {str(e)}")
-
-    input_df = input_df.sort_values(["unit_number", "cycle"])
-
+        
     try:
         predictions = model.predict(input_df)
+        
+        
+        last_prediction = predictions[-1] if len(predictions) > 0 else None
+
     except Exception as e:
         raise HTTPException(
             status_code=500, 
@@ -92,5 +112,8 @@ def predict(request: PredictionRequest):
         )
 
     return {
-        "prediction": predictions.tolist() if hasattr(predictions, "tolist") else list(predictions)
+        "unit_number": unit_num,
+        "cycle": payload.cycle,
+        "prediction": last_prediction.tolist() if hasattr(last_prediction, "tolist") else float(last_prediction),
+        "status": "predicted"
     }
