@@ -2,7 +2,7 @@
 import time
 import pandas as pd
 import requests
-from config import PipelineConfig
+from config import PipelineConfig                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  port PipelineConfig
 
 config = PipelineConfig()
 API_URL = "http://localhost:8000/stream_predict"
@@ -16,7 +16,7 @@ def run_simulation(file_path: str, speed_seconds: float = 0.5):
     
     df = pd.read_csv(file_path, sep=r"\s+", header=None, names=CMAPSS_COLUMNS)
     
-    print(f"Find {len(df)} notes. Start data streaming simulation...")
+    print(f" Find {len(df)} notes. Start data streaming simulation")
     print("Press Ctrl+C to stop.\n" + "="*50)
 
     for index, row in df.iterrows():
@@ -42,14 +42,14 @@ def run_simulation(file_path: str, speed_seconds: float = 0.5):
                 status = data.get("status")
                 
                 if status == "predicted":
-                    print(f"Engine #{unit_num:03d} | Cycle {cycle:03d} -> [RUL Prediction: {data['prediction']:.2f} cycles]")
+                    print(f"Engine #{unit_num:03d} | Cycle {cycle:03d} -> [Predict RUL: {data['prediction']:.2f} cycles]")
                 else:
-                    print(f"Engine  #{unit_num:03d} | Cycle {cycle:03d} -> {data['status']}")
+                    print(f"Engine #{unit_num:03d} | Cycle {cycle:03d} -> {data['status']}")
             else:
                 print(f"API Error ({response.status_code}): {response.text}")
                 
         except requests.exceptions.ConnectionError:
-            print("Server FastAPI is not available! Check if uvicorn is running.")
+            print("Server FastAPI is not available! Check if uvicorn is running")
             time.sleep(2)
             continue
 
@@ -61,4 +61,4 @@ if __name__ == "__main__":
     try:
         run_simulation(PATH_TO_TEST_DATA, speed_seconds=0.3)
     except KeyboardInterrupt:
-        print("\nSimulation stopped by user.")
+        print("\nSimulation stopped by user. Exiting...")
