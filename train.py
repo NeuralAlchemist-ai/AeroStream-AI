@@ -30,6 +30,7 @@ if __name__ == "__main__":
         best_params = tuner.tune(raw_train_df, n_trials=N_TRIALS)
 
         best_window = best_params.get('window', 20)
+        config.window_size = best_window
         best_threshold = best_params.get('threshold', 125)
 
         best_model_params = {k: v for k, v in best_params.items() if k not in ['window', 'threshold']}
