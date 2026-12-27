@@ -49,18 +49,25 @@ class PredictiveModel:
 
         return float(np.mean(-cv_scores))
 
-    def train_and_evaluate(self, X_train, y_train, X_test, y_test, window=20):
-        
+    def fit(self, X_train, y_train, window=20):
         self.pipeline.set_params(feature_gen__window=window)
         self.pipeline.fit(X_train, y_train)
+        return self
 
-        last_cycle_mask = X_test.groupby('unit_number').cumcount(ascending=False) == 0
+    def evaluate(self, X, y, last_cycle_only=False):
+        all_predictions = self.pipeline.predict(X)
+        if last_cycle_only:
+            last_cycle_mask = X.groupby('unit_number').cumcount(ascending=False) == 0
+            y_pred = all_predictions[last_cycle_mask]
+        else:
+            y_pred = all_predictions
 
-        all_predictions = self.pipeline.predict(X_test)
+        rmse = root_mean_squared_error(y, y_pred)
+        return y, y_pred, float(rmse)
 
-        y_pred = all_predictions[last_cycle_mask]
-        
-        rmse = root_mean_squared_error(y_test, y_pred)
+    def train_and_evaluate(self, X_train, y_train, X_test, y_test, window=20):
+        self.fit(X_train, y_train, window=window)
+        y_test, y_pred, rmse = self.evaluate(X_test, y_test, last_cycle_only=True)
         print(f'Pipeline Complete! Test RMSE: {rmse:.2f} cycles')
 
         return y_test, y_pred, rmse
