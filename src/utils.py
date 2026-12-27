@@ -1,4 +1,5 @@
 import pandas as pd
+from sklearn.model_selection import GroupShuffleSplit
 
 def load_data(DATA_PATH, DATASET_NAME):
     col_names = (
@@ -16,6 +17,15 @@ def load_data(DATA_PATH, DATASET_NAME):
             f'{DATA_PATH}/RUL_{DATASET_NAME}.txt', sep=r'\s+', header=None, names=['RUL']
         )
     return train_df, test_df, act_df
+
+def split_train_val(df, val_size=0.2, random_state=42):
+    splitter = GroupShuffleSplit(
+        n_splits=1, test_size=val_size, random_state=random_state
+    )
+    train_idx, val_idx = next(splitter.split(df, groups=df['unit_number']))
+    train_df = df.iloc[train_idx].reset_index(drop=True)
+    val_df = df.iloc[val_idx].reset_index(drop=True)
+    return train_df, val_df
 
 def prepare_data(df, threshold=125):
         df = df.copy()

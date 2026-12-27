@@ -2,7 +2,7 @@
 import time
 import pandas as pd
 import requests
-from config import PipelineConfig                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  port PipelineConfig
+from config import PipelineConfig
 
 config = PipelineConfig()
 API_URL = "http://localhost:8000/stream_predict"

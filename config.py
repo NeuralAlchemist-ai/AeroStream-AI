@@ -10,7 +10,7 @@ class PipelineConfig:
     dataset_name: str = "FD003"
     random_state: int = 42
     num_clusters: int = 6
-    url: str = 'http://172.17.0.1:8080'
+    url: str = field(default_factory=lambda: os.getenv("MLFLOW_TRACKING_URI", "http://172.17.0.1:8080"))
     window_size: int = 10
 
     cluster_model_class: Type = KMeans
