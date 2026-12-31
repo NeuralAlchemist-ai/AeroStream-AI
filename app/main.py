@@ -1,7 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
+import os
 import mlflow
-import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from app.schemas import SensorPayload
@@ -19,13 +19,29 @@ REQUIRED_COLUMNS = [
 model = None
 WINDOW = config.window_size
 
-# Идеально в будущем заменить этот словарь на Redis (LPUSH + LTRIM) 
-# для отказоустойчивости и поддержки распределенных воркеров.
+
 STATE_STORE: dict[int, list[dict]] = {}
+
+
+def _resolve_window(loaded_model, default_window: int) -> int:
+    env_window = os.getenv("WINDOW_SIZE")
+    if env_window is not None:
+        return int(env_window)
+
+    impl = getattr(loaded_model, "_model_impl", None)
+    sk_model = getattr(impl, "sklearn_model", loaded_model)
+    named_steps = getattr(sk_model, "named_steps", None)
+    if named_steps and "feature_gen" in named_steps:
+        step_window = getattr(named_steps["feature_gen"], "window", None)
+        if step_window is not None:
+            return int(step_window)
+
+    return default_window
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global model
+    global model, WINDOW
     try:
         mlflow.set_tracking_uri(config.url)
         loop = asyncio.get_event_loop()
@@ -33,6 +49,7 @@ async def lifespan(app: FastAPI):
             loop.run_in_executor(None, lambda: mlflow.pyfunc.load_model(config.model_uri)),
             timeout=15
         )
+        WINDOW = _resolve_window(model, config.window_size)
     except (asyncio.TimeoutError, Exception):
         model = None
     yield

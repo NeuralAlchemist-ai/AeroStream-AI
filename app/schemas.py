@@ -1,9 +1,6 @@
 from pydantic import BaseModel, Field
 
 
-class PredictionRequest(BaseModel):
-    data: list[dict]
-
 class SensorPayload(BaseModel):
     unit_number: int
     cycle: int
