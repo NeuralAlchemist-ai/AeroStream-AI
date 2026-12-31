@@ -14,5 +14,4 @@ dependencies = [
 [dependency-groups]
 dev = [
     "optuna>=4.9.0",
-    "matplotlib>=3.11.0",
 ]
