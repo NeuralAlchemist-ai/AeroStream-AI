@@ -59,6 +59,7 @@ if __name__ == "__main__":
 
     baseline_window = args.window
     baseline_threshold = args.threshold
+    config.window_size = baseline_window
     baseline_params = {
         'window': baseline_window,
         'threshold': baseline_threshold,
@@ -77,17 +78,33 @@ if __name__ == "__main__":
         y_test_baseline = act_df.clip(upper=baseline_threshold).values.ravel()
 
         baseline_pipeline = PredictiveModel(config)
-        baseline_pipeline.fit(X_tr, y_tr, window=baseline_window)
-        _, _, baseline_val_rmse = baseline_pipeline.evaluate(X_val, y_val, last_cycle_only=False)
-        _, _, baseline_test_rmse = baseline_pipeline.evaluate(X_test, y_test_baseline, last_cycle_only=True)
+        baseline_pipeline.fit(X_tr, y_tr)
+        _, _, baseline_val_metrics = baseline_pipeline.evaluate_metrics(X_val, y_val, last_cycle_only=False)
+        _, _, baseline_test_metrics = baseline_pipeline.evaluate_metrics(X_test, y_test_baseline, last_cycle_only=True)
+        baseline_val_rmse = baseline_val_metrics["rmse"]
+        baseline_test_rmse = baseline_test_metrics["rmse"]
 
         mlflow.log_params({
             k: v for k, v in baseline_pipeline.model.get_params().items()
             if k in ['n_estimators', 'learning_rate', 'max_depth', 'random_state']
         })
-        mlflow.log_metric('Val_RMSE', baseline_val_rmse)
-        mlflow.log_metric('Test_RMSE', baseline_test_rmse)
-        print(f"Baseline XGBoost -> Val RMSE: {baseline_val_rmse:.2f} | Test RMSE: {baseline_test_rmse:.2f}")
+        mlflow.log_metrics({
+            'Val_RMSE': baseline_val_metrics['rmse'],
+            'Val_MAE': baseline_val_metrics['mae'],
+            'Val_R2': baseline_val_metrics['r2'],
+            'Val_NASA_Score': baseline_val_metrics['nasa_score'],
+            'Test_RMSE': baseline_test_metrics['rmse'],
+            'Test_MAE': baseline_test_metrics['mae'],
+            'Test_R2': baseline_test_metrics['r2'],
+            'Test_NASA_Score': baseline_test_metrics['nasa_score'],
+        })
+        print(
+            f"Baseline XGBoost -> Val RMSE: {baseline_val_rmse:.2f} | "
+            f"Test RMSE: {baseline_test_rmse:.2f} | "
+            f"MAE: {baseline_test_metrics['mae']:.2f} | "
+            f"R2: {baseline_test_metrics['r2']:.3f} | "
+            f"NASA: {baseline_test_metrics['nasa_score']:.1f}"
+        )
 
     selected_phase = 'baseline'
     best_params = baseline_params
@@ -137,7 +154,7 @@ if __name__ == "__main__":
 
         final_pipeline = PredictiveModel(config, model_params=best_model_params)
         _, _, test_rmse = final_pipeline.train_and_evaluate(
-            X_train_full, y_train_full, X_test, y_test, window=best_window
+            X_train_full, y_train_full, X_test, y_test
         )
 
         mlflow.log_metric('Test_RMSE', test_rmse)

@@ -1,3 +1,4 @@
+from dataclasses import replace
 import optuna
 from src.model import PredictiveModel
 from src.utils import prepare_data
@@ -34,8 +35,9 @@ class HyperparameterTuner:
             X_train, y_train = prepare_data(self.raw_train_df, threshold)
             X_val, y_val = prepare_data(self.raw_val_df, threshold)
 
-            pipeline = PredictiveModel(self.config, model_params=model_params)
-            pipeline.fit(X_train, y_train, window=window)
+            trial_config = replace(self.config, window_size=window)
+            pipeline = PredictiveModel(trial_config, model_params=model_params)
+            pipeline.fit(X_train, y_train)
             _, _, val_rmse = pipeline.evaluate(X_val, y_val, last_cycle_only=False)
 
             mlflow.log_metric('Val_RMSE', val_rmse)
